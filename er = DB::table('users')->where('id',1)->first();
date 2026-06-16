@@ -1,0 +1,24 @@
+[90m= [39m[34;4mIlluminate\Support\Collection[39;24m {#7692
+    [34mall[39m: [
+      {#7697
+        +"[1mid[22m": [35m1[39m,
+        +"[1mname[22m": [32m"[39m[32manish prince[39m[32m"[39m,
+        +"[1memail[22m": [32m"[39m[32mk.ananyaraj@gmail.com[39m[32m"[39m,
+        +"[1memail_verified_at[22m": [36mnull[39m,
+        +"[1mpassword[22m": [32m"[39m\$[32m2y[39m\$[32m12[39m\$[32mjPqw3awg6bB2Ehw1nihqtuCwUbq8H5Lx.tfdh0wCeAKakf2TdOFN2[39m[32m"[39m,
+        +"[1mremember_token[22m": [36mnull[39m,
+        +"[1mcreated_at[22m": [32m"[39m[32m2026-05-15 09:15:26[39m[32m"[39m,
+        +"[1mupdated_at[22m": [32m"[39m[32m2026-05-15 09:15:26[39m[32m"[39m,
+      },
+      {#7696
+        +"[1mid[22m": [35m2[39m,
+        +"[1mname[22m": [32m"[39m[32mPUNAM KUMARI[39m[32m"[39m,
+        +"[1memail[22m": [32m"[39m[32mthecs90@gmail.com[39m[32m"[39m,
+        +"[1memail_verified_at[22m": [36mnull[39m,
+        +"[1mpassword[22m": [32m"[39m\$[32m2y[39m\$[32m12[39m\$[32mFziWl.sDu4U1squ.pS388Oo0NAvKpwN8mePuEnkQmzzdbly/5swN.[39m[32m"[39m,
+        +"[1mremember_token[22m": [36mnull[39m,
+        +"[1mcreated_at[22m": [32m"[39m[32m2026-05-15 09:18:20[39m[32m"[39m,
+        +"[1mupdated_at[22m": [32m"[39m[32m2026-05-15 09:18:20[39m[32m"[39m,
+      },
+    ],
+  }

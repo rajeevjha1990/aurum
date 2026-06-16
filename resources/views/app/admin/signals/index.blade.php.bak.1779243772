@@ -1,0 +1,166 @@
+@extends('app.layouts.authenticated')
+
+@section('title', 'Signals · Aurum Admin')
+@section('page-title', 'Trading Signals')
+
+@section('content')
+<div style="margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center;">
+  <div>
+    <h1>Trading Signals</h1>
+    <p style="color: var(--text-secondary);">EMA crossover + RSI · Manual approval · Phase 9</p>
+  </div>
+  <form action="{{ route('app.admin.signals.generate') }}" method="POST" style="display: inline;">
+    @csrf
+    <button type="submit" class="form-button" style="width: auto; padding: 12px 24px;">
+      🧠 Analyze & Generate Signal
+    </button>
+  </form>
+</div>
+
+{{-- Stats --}}
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Signals</div>
+    <div class="stat-value">{{ $stats['total'] }}</div>
+    <div class="stat-extra">All time</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pending</div>
+    <div class="stat-value" style="color: var(--warning);">{{ $stats['pending'] }}</div>
+    <div class="stat-extra">Awaiting approval</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Executed</div>
+    <div class="stat-value" style="color: var(--success);">{{ $stats['executed'] }}</div>
+    <div class="stat-extra">Approved trades</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Rejected</div>
+    <div class="stat-value" style="color: var(--error);">{{ $stats['rejected'] }}</div>
+    <div class="stat-extra">Discarded</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Today</div>
+    <div class="stat-value">{{ $stats['today'] }}</div>
+    <div class="stat-extra">{{ now()->format('M j') }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Expired</div>
+    <div class="stat-value" style="color: var(--text-muted);">{{ $stats['expired'] }}</div>
+    <div class="stat-extra">Not acted on</div>
+  </div>
+</div>
+
+{{-- Current Market Indicators --}}
+@if($indicators)
+<div class="card" style="margin-top: 24px; background: linear-gradient(135deg, var(--bg-card) 0%, var(--gold-soft) 100%);">
+  <h2>Current Market Analysis</h2>
+  @if($latestTick)
+  <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;">
+    XAUUSDc · M15 · Last price: <span style="color: var(--gold); font-weight: 500;">{{ number_format($latestTick->bid, 2) }} / {{ number_format($latestTick->ask, 2) }}</span>
+  </div>
+  @endif
+  
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+    <div>
+      <div class="stat-label">EMA 20</div>
+      <div style="font-size: 22px; color: var(--gold); font-family: 'Cormorant Garamond';">{{ $indicators['ema_20'] ? number_format($indicators['ema_20'], 2) : '—' }}</div>
+    </div>
+    <div>
+      <div class="stat-label">EMA 50</div>
+      <div style="font-size: 22px; color: var(--gold); font-family: 'Cormorant Garamond';">{{ $indicators['ema_50'] ? number_format($indicators['ema_50'], 2) : '—' }}</div>
+    </div>
+    <div>
+      <div class="stat-label">RSI 14</div>
+      <div style="font-size: 22px; font-family: 'Cormorant Garamond'; color: {{ $indicators['rsi_14'] > 70 ? 'var(--error)' : ($indicators['rsi_14'] < 30 ? 'var(--success)' : 'var(--gold)') }};">
+        {{ $indicators['rsi_14'] ? number_format($indicators['rsi_14'], 1) : '—' }}
+      </div>
+    </div>
+    <div>
+      <div class="stat-label">ATR 14</div>
+      <div style="font-size: 22px; color: var(--gold); font-family: 'Cormorant Garamond';">{{ $indicators['atr_14'] ? number_format($indicators['atr_14'], 2) : '—' }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Candles</div>
+      <div style="font-size: 22px; color: var(--text-secondary); font-family: 'Cormorant Garamond';">{{ $indicators['candles_count'] }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Trend Bias</div>
+      <div style="font-size: 18px; margin-top: 6px; color: {{ ($indicators['ema_20'] ?? 0) > ($indicators['ema_50'] ?? 0) ? 'var(--success)' : 'var(--error)' }};">
+        {{ ($indicators['ema_20'] ?? 0) > ($indicators['ema_50'] ?? 0) ? '▲ BULLISH' : '▼ BEARISH' }}
+      </div>
+    </div>
+  </div>
+</div>
+@endif
+
+{{-- Signals Table --}}
+<div class="card" style="margin-top: 24px;">
+  <h2>Recent Signals</h2>
+  
+  @if($recentSignals->count() === 0)
+    <div style="text-align: center; padding: 40px; color: var(--text-secondary);">
+      <div style="font-size: 48px; opacity: 0.3;">🎯</div>
+      <p style="margin-top: 12px;">No signals yet. Click "Analyze & Generate" above to create.</p>
+    </div>
+  @else
+    <div style="overflow-x: auto; margin-top: 16px;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+        <thead>
+          <tr style="border-bottom: 1px solid var(--border);">
+            <th style="padding: 10px; text-align: left; color: var(--text-secondary);">Signal ID</th>
+            <th style="padding: 10px; text-align: center; color: var(--text-secondary);">Direction</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">Entry</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">SL</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">TP</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">R:R</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">Confidence</th>
+            <th style="padding: 10px; text-align: center; color: var(--text-secondary);">Status</th>
+            <th style="padding: 10px; text-align: right; color: var(--text-secondary);">When</th>
+            <th style="padding: 10px; text-align: center; color: var(--text-secondary);">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach($recentSignals as $signal)
+          <tr style="border-bottom: 1px solid var(--border);">
+            <td style="padding: 10px; font-family: monospace; font-size: 11px;">{{ $signal->signal_id }}</td>
+            <td style="padding: 10px; text-align: center;">
+              <span style="padding: 3px 10px; border-radius: 50px; font-size: 10px; background: {{ $signal->direction === 'BUY' ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)' }}; color: {{ $signal->direction === 'BUY' ? 'var(--success)' : 'var(--error)' }};">
+                {{ $signal->direction }}
+              </span>
+            </td>
+            <td style="padding: 10px; text-align: right;">{{ number_format($signal->entry_price, 2) }}</td>
+            <td style="padding: 10px; text-align: right; color: var(--error);">{{ number_format($signal->sl_price, 2) }}</td>
+            <td style="padding: 10px; text-align: right; color: var(--success);">{{ number_format($signal->tp_price, 2) }}</td>
+            <td style="padding: 10px; text-align: right;">1:{{ $signal->rr_ratio }}</td>
+            <td style="padding: 10px; text-align: right; color: var(--gold);">{{ round($signal->confidence * 100) }}%</td>
+            <td style="padding: 10px; text-align: center;">
+              <span style="padding: 2px 8px; border-radius: 50px; font-size: 10px; background: {{ $signal->status === 'pending' ? 'rgba(245,158,11,0.1)' : ($signal->status === 'executed' ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)') }}; color: {{ $signal->status === 'pending' ? 'var(--warning)' : ($signal->status === 'executed' ? 'var(--success)' : 'var(--error)') }};">
+                {{ strtoupper($signal->status) }}
+              </span>
+            </td>
+            <td style="padding: 10px; text-align: right; color: var(--text-secondary); font-size: 11px;">{{ \Carbon\Carbon::parse($signal->created_at)->diffForHumans() }}</td>
+            <td style="padding: 10px; text-align: center;">
+              @if($signal->status === 'pending')
+              <form action="{{ route('app.admin.signals.approve', $signal->id) }}" method="POST" style="display: inline;">
+                @csrf
+                <button type="submit" onclick="return confirm('Approve and execute this signal?')" style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); color: var(--success); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px;">Approve</button>
+              </form>
+              <form action="{{ route('app.admin.signals.reject', $signal->id) }}" method="POST" style="display: inline; margin-left: 4px;">
+                @csrf
+                <button type="submit" style="background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--error); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px;">Reject</button>
+              <form action="{{ route('app.admin.signals.distribute', $signal->id) }}" method="POST" style="display: inline; margin-left: 4px;">
+                @csrf
+                <button type="submit" onclick="return confirm('Distribute to auto-trade users?')" style="background: rgba(212,160,67,0.1); border: 1px solid var(--gold-border); color: var(--gold); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px;">📡 Distribute</button>
+              </form>
+              </form>
+              @endif
+            </td>
+          </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  @endif
+</div>
+@endsection

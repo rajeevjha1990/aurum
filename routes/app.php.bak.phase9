@@ -1,0 +1,77 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Auth\AurumLoginController;
+use App\Http\Controllers\Auth\AurumRegisterController;
+use App\Http\Controllers\App\DashboardController;
+use App\Http\Controllers\Admin\MT5AdminController;
+
+/*
+| Aurum App Routes · aurumtrade.io/app/*
+*/
+
+Route::prefix('app')->group(function () {
+    
+    Route::get('/', function () {
+        return view('app.index');
+    })->name('app.index');
+    
+    Route::get('/health', function () {
+        return response()->json([
+            'status' => 'ok',
+            'app' => 'Aurum Trade',
+            'version' => '2.0.0-phase7',
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    })->name('app.health');
+    
+    // Guest
+    Route::middleware('guest:aurum')->group(function () {
+        Route::get('/login', [AurumLoginController::class, 'showLoginForm'])->name('app.login');
+        Route::post('/login', [AurumLoginController::class, 'login'])->name('app.login.submit');
+        Route::get('/register', [AurumRegisterController::class, 'showRegisterForm'])->name('app.register');
+        Route::post('/register', [AurumRegisterController::class, 'register'])->name('app.register.submit');
+        Route::get('/2fa/challenge', [AurumLoginController::class, 'show2FAChallenge'])->name('app.2fa.challenge');
+        Route::post('/2fa/verify', [AurumLoginController::class, 'verify2FA'])->name('app.2fa.verify');
+    });
+    
+    // Authenticated
+    Route::middleware('aurum.auth')->group(function () {
+        Route::post('/logout', [AurumLoginController::class, 'logout'])->name('app.logout');
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('app.dashboard');
+        
+        Route::middleware('aurum.role:user')->group(function () {
+            Route::get('/user/dashboard', [DashboardController::class, 'userDashboard'])->name('app.user.dashboard');
+        });
+        
+        Route::middleware('aurum.role:agent')->group(function () {
+            Route::get('/agent/dashboard', [DashboardController::class, 'agentDashboard'])->name('app.agent.dashboard');
+        });
+        
+        Route::middleware('aurum.role:employee')->group(function () {
+            Route::get('/employee/dashboard', [DashboardController::class, 'employeeDashboard'])->name('app.employee.dashboard');
+        });
+        
+        // ADMIN Routes
+        Route::middleware('aurum.role:admin')->prefix('admin')->group(function () {
+            Route::get('/dashboard', [DashboardController::class, 'adminDashboard'])->name('app.admin.dashboard');
+            
+            // MT5 Live Trading
+            Route::prefix('mt5')->group(function () {
+                Route::get('/', [MT5AdminController::class, 'index'])->name('app.admin.mt5.index');
+                Route::get('/live-data', [MT5AdminController::class, 'liveData'])->name('app.admin.mt5.live-data');
+                Route::get('/order/new', [MT5AdminController::class, 'showOrderForm'])->name('app.admin.mt5.order.new');
+                Route::post('/order/place', [MT5AdminController::class, 'placeOrder'])->name('app.admin.mt5.order.place');
+                Route::get('/orders', [MT5AdminController::class, 'orders'])->name('app.admin.mt5.orders');
+                Route::post('/order/{id}/cancel', [MT5AdminController::class, 'cancelOrder'])->name('app.admin.mt5.order.cancel');
+                Route::post('/position/close', [MT5AdminController::class, 'closePosition'])->name('app.admin.mt5.position.close');
+                Route::get('/ticks', [MT5AdminController::class, 'ticks'])->name('app.admin.mt5.ticks');
+                
+                // PHASE 7: Positions + History
+                Route::get('/positions', [MT5AdminController::class, 'positions'])->name('app.admin.mt5.positions');
+                Route::get('/positions/live-data', [MT5AdminController::class, 'positionsLiveData'])->name('app.admin.mt5.positions.live-data');
+                Route::get('/history', [MT5AdminController::class, 'tradesHistory'])->name('app.admin.mt5.history');
+            });
+        });
+    });
+});

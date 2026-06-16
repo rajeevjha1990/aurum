@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\Trading\PoolManager;
+use App\Services\Trading\WalletService;
+use App\Services\Trading\PoolDistributor;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class PoolController extends Controller
+{
+    public function index(PoolManager $poolManager)
+    {
+        $pools = $poolManager->listPools();
+        
+        $stats = [
+            'total_pools' => DB::table('aurum_pools')->count(),
+            'active_pools' => DB::table('aurum_pools')->where('status', 'active')->count(),
+            'total_members' => DB::table('aurum_pool_members')->where('status', 'active')->count(),
+            'total_pool_balance' => DB::table('aurum_pools')->sum('total_balance_usc'),
+        ];
+        
+        return view('app.admin.pools.index', compact('pools', 'stats'));
+    }
+    
+    public function show($id, PoolManager $poolManager)
+    {
+        $details = $poolManager->getPoolDetails($id);
+        if (!$details) {
+            return redirect()->route('app.admin.pools.index')->withErrors(['error' => 'Pool not found']);
+        }
+        
+        // Get available users to add (not already members)
+        $existingMemberIds = DB::table('aurum_pool_members')
+            ->where('pool_id', $id)
+            ->where('status', 'active')
+            ->pluck('aurum_user_id');
+        
+        $availableUsers = DB::table('aurum_users')
+            ->whereIn('role', ['user', 'admin'])
+            ->whereNotIn('id', $existingMemberIds)
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get();
+        
+        // Get distribution history
+        $distributions = (new PoolDistributor())->getDistributionHistory($id);
+        
+        return view('app.admin.pools.show', compact('details', 'availableUsers', 'distributions'));
+    }
+    
+    public function create()
+    {
+        $users = DB::table('aurum_users')
+            ->whereIn('role', ['user', 'admin'])
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get();
+        
+        return view('app.admin.pools.create', compact('users'));
+    }
+    
+    public function store(Request $request, PoolManager $poolManager)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'owner_user_id' => 'required|integer|exists:aurum_users,id',
+            'type' => 'required|in:family,solo,partnership',
+            'max_users' => 'required|integer|min:1|max:10',
+        ]);
+        
+        $result = $poolManager->createPool(
+            $validated['owner_user_id'],
+            $validated['name'],
+            $validated['type'],
+            $validated['max_users']
+        );
+        
+        if (isset($result['error'])) {
+            return back()->withErrors(['error' => $result['error']])->withInput();
+        }
+        
+        return redirect()->route('app.admin.pools.show', $result['pool_id'])
+            ->with('success', "Pool '{$result['name']}' created");
+    }
+    
+    public function addMember(Request $request, $poolId, PoolManager $poolManager)
+    {
+        $validated = $request->validate([
+            'user_id' => 'required|integer|exists:aurum_users,id',
+            'deposit_usdt' => 'nullable|numeric|min:0',
+        ]);
+        
+        $depositUsc = (int)round(($validated['deposit_usdt'] ?? 0) * 100);
+        
+        $result = $poolManager->addMember(
+            $poolId,
+            $validated['user_id'],
+            $depositUsc
+        );
+        
+        if (isset($result['error'])) {
+            return back()->withErrors(['error' => $result['error']]);
+        }
+        
+        return back()->with('success', 
+            "Added {$result['user']} with deposit \${$result['deposit_usdt']}"
+        );
+    }
+    
+    public function removeMember(Request $request, $poolId, $userId, PoolManager $poolManager)
+    {
+        $result = $poolManager->removeMember($poolId, $userId);
+        
+        if (isset($result['error'])) {
+            return back()->withErrors(['error' => $result['error']]);
+        }
+        
+        return back()->with('success', 
+            "Member removed · Refunded \${$result['returned_usdt']}"
+        );
+    }
+    
+    /**
+     * Simulate distribution (for testing math)
+     */
+    public function simulateDistribution(Request $request, $poolId)
+    {
+        $validated = $request->validate([
+            'pnl_usdt' => 'required|numeric',
+        ]);
+        
+        $details = (new PoolManager())->getPoolDetails($poolId);
+        if (!$details) return back()->withErrors(['error' => 'Pool not found']);
+        
+        $totalPnlUsc = (int)round($validated['pnl_usdt'] * 100);
+        $isProfit = $totalPnlUsc > 0;
+        $feeRate = $isProfit ? 10.0 : 2.0;
+        
+        $simulation = [];
+        foreach ($details['members'] as $member) {
+            $share = (float)$member->share_percent;
+            $memberPnl = (int)round($totalPnlUsc * $share / 100);
+            $memberFee = (int)round(abs($memberPnl) * $feeRate / 100);
+            $netToMember = $isProfit ? $memberPnl - $memberFee : $memberPnl - $memberFee;
+            
+            $simulation[] = [
+                'name' => $member->user_name,
+                'share' => $share,
+                'gross_pnl' => round($memberPnl / 100, 2),
+                'fee' => round($memberFee / 100, 2),
+                'net' => round($netToMember / 100, 2),
+                'new_balance' => round(($member->current_balance_usc + $netToMember) / 100, 2),
+            ];
+        }
+        
+        return back()->with('simulation', [
+            'total_pnl' => $validated['pnl_usdt'],
+            'is_profit' => $isProfit,
+            'fee_rate' => $feeRate,
+            'members' => $simulation,
+        ]);
+    }
+}

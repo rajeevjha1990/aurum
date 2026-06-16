@@ -1,0 +1,275 @@
+[90m= [39m[
+    {#7691
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maccess_requests[39m[32m"[39m,
+    },
+    {#7692
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_2fa_backup_codes[39m[32m"[39m,
+    },
+    {#7693
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_activity_logs[39m[32m"[39m,
+    },
+    {#7688
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_agent_payouts[39m[32m"[39m,
+    },
+    {#7658
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_api_logs[39m[32m"[39m,
+    },
+    {#7687
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_audit_logs[39m[32m"[39m,
+    },
+    {#7686
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_backtests[39m[32m"[39m,
+    },
+    {#7685
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_backups[39m[32m"[39m,
+    },
+    {#7684
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_balance_locks[39m[32m"[39m,
+    },
+    {#7683
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_commission_ledger[39m[32m"[39m,
+    },
+    {#7682
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_commission_rules[39m[32m"[39m,
+    },
+    {#7681
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_commissions[39m[32m"[39m,
+    },
+    {#7711
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_daily_learning[39m[32m"[39m,
+    },
+    {#7710
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_deposits[39m[32m"[39m,
+    },
+    {#7709
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_drawdown_logs[39m[32m"[39m,
+    },
+    {#7708
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_emails_sent[39m[32m"[39m,
+    },
+    {#7707
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_employee_tasks[39m[32m"[39m,
+    },
+    {#7706
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_endpoint_stats[39m[32m"[39m,
+    },
+    {#7704
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_fees[39m[32m"[39m,
+    },
+    {#7740
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_group_memory[39m[32m"[39m,
+    },
+    {#7741
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_group_profile[39m[32m"[39m,
+    },
+    {#7742
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_group_session[39m[32m"[39m,
+    },
+    {#7743
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_hwm_records[39m[32m"[39m,
+    },
+    {#7744
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_kyc_documents[39m[32m"[39m,
+    },
+    {#7745
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_kyc_submissions[39m[32m"[39m,
+    },
+    {#7746
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_login_attempts[39m[32m"[39m,
+    },
+    {#7747
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_margin_watcher_log[39m[32m"[39m,
+    },
+    {#7748
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_market_snapshots[39m[32m"[39m,
+    },
+    {#7749
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_master_pool[39m[32m"[39m,
+    },
+    {#7750
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_account_state[39m[32m"[39m,
+    },
+    {#7751
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_candles[39m[32m"[39m,
+    },
+    {#7752
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_closed_trades[39m[32m"[39m,
+    },
+    {#7753
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_heartbeats[39m[32m"[39m,
+    },
+    {#7754
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_orders_queue[39m[32m"[39m,
+    },
+    {#7755
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_positions[39m[32m"[39m,
+    },
+    {#7756
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_mt5_ticks[39m[32m"[39m,
+    },
+    {#7757
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_notification_preferences[39m[32m"[39m,
+    },
+    {#7758
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_notifications[39m[32m"[39m,
+    },
+    {#7759
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_p2p_disputes[39m[32m"[39m,
+    },
+    {#7760
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_p2p_offers[39m[32m"[39m,
+    },
+    {#7761
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_p2p_reputation[39m[32m"[39m,
+    },
+    {#7762
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_p2p_trades[39m[32m"[39m,
+    },
+    {#7763
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_password_resets[39m[32m"[39m,
+    },
+    {#7764
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pattern_matches[39m[32m"[39m,
+    },
+    {#7765
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pattern_performance[39m[32m"[39m,
+    },
+    {#7766
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pattern_strategy[39m[32m"[39m,
+    },
+    {#7767
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_patterns[39m[32m"[39m,
+    },
+    {#7768
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pool_exit_requests[39m[32m"[39m,
+    },
+    {#7769
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pool_trades[39m[32m"[39m,
+    },
+    {#7770
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_pools[39m[32m"[39m,
+    },
+    {#7771
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_position_participants[39m[32m"[39m,
+    },
+    {#7772
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_positions[39m[32m"[39m,
+    },
+    {#7773
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_profile_changes[39m[32m"[39m,
+    },
+    {#7774
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_settings[39m[32m"[39m,
+    },
+    {#7775
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_signal_brain_outputs[39m[32m"[39m,
+    },
+    {#7776
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_signal_journal[39m[32m"[39m,
+    },
+    {#7777
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_signal_patterns[39m[32m"[39m,
+    },
+    {#7778
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_signal_watch[39m[32m"[39m,
+    },
+    {#7779
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_signals[39m[32m"[39m,
+    },
+    {#7780
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_support_messages[39m[32m"[39m,
+    },
+    {#7781
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_support_tickets[39m[32m"[39m,
+    },
+    {#7782
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_suspicious_activity[39m[32m"[39m,
+    },
+    {#7783
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_system_alerts[39m[32m"[39m,
+    },
+    {#7784
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_system_metrics[39m[32m"[39m,
+    },
+    {#7785
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_tds_calculations[39m[32m"[39m,
+    },
+    {#7786
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_telegram_links[39m[32m"[39m,
+    },
+    {#7787
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_trade_journal[39m[32m"[39m,
+    },
+    {#7788
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_trade_participants[39m[32m"[39m,
+    },
+    {#7789
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_trade_patterns[39m[32m"[39m,
+    },
+    {#7790
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_trades[39m[32m"[39m,
+    },
+    {#7791
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_transactions[39m[32m"[39m,
+    },
+    {#7792
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_bank_accounts[39m[32m"[39m,
+    },
+    {#7793
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_daily_stats[39m[32m"[39m,
+    },
+    {#7794
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_devices[39m[32m"[39m,
+    },
+    {#7795
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_risk_profile[39m[32m"[39m,
+    },
+    {#7796
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_trade_contexts[39m[32m"[39m,
+    },
+    {#7797
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_trade_orders[39m[32m"[39m,
+    },
+    {#7798
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_user_trade_settings[39m[32m"[39m,
+    },
+    {#7799
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_users[39m[32m"[39m,
+    },
+    {#7800
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_virtual_trades[39m[32m"[39m,
+    },
+    {#7801
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_wallets[39m[32m"[39m,
+    },
+    {#7802
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32maurum_withdrawals[39m[32m"[39m,
+    },
+    {#7803
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mcache[39m[32m"[39m,
+    },
+    {#7804
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mcache_locks[39m[32m"[39m,
+    },
+    {#7805
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mfailed_jobs[39m[32m"[39m,
+    },
+    {#7806
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mjob_batches[39m[32m"[39m,
+    },
+    {#7807
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mjobs[39m[32m"[39m,
+    },
+    {#7808
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mmigrations[39m[32m"[39m,
+    },
+    {#7809
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32mpassword_reset_tokens[39m[32m"[39m,
+    },
+    {#7810
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32msessions[39m[32m"[39m,
+    },
+    {#7811
+      +"[1mTables_in_u535519166_aurum[22m": [32m"[39m[32musers[39m[32m"[39m,
+    },
+  ]

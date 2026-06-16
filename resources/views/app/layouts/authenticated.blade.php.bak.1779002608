@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>@yield('title', 'Aurum Trade')</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0c;
+  --bg-soft: #111114;
+  --bg-card: #161618;
+  --bg-hover: rgba(255,255,255,0.03);
+  --gold: #D4A95B;
+  --gold-bright: #E8BD6F;
+  --gold-soft: rgba(212,169,91,0.1);
+  --gold-border: rgba(212,169,91,0.3);
+  --text: #f5f5f4;
+  --text-secondary: #888;
+  --text-muted: #555;
+  --border: rgba(255,255,255,0.06);
+  --success: #10b981;
+  --error: #ef4444;
+  --warning: #f59e0b;
+  --sidebar-width: 240px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Manrope', sans-serif;
+  min-height: 100vh;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+a { color: var(--gold); text-decoration: none; transition: color 0.2s; }
+a:hover { color: var(--gold-bright); }
+
+/* App Layout */
+.app-wrapper { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar {
+  width: var(--sidebar-width);
+  background: var(--bg-soft);
+  border-right: 1px solid var(--border);
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 100;
+  transition: transform 0.3s;
+}
+.sidebar-header {
+  padding: 24px 24px 32px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-logo {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 28px;
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  display: block;
+}
+.sidebar-tagline {
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+.sidebar-nav { padding: 16px 0; }
+.nav-section {
+  padding: 16px 24px 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  transition: all 0.2s;
+  border-left: 2px solid transparent;
+}
+.nav-item:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+  border-left-color: var(--gold-soft);
+}
+.nav-item.active {
+  color: var(--gold);
+  background: var(--gold-soft);
+  border-left-color: var(--gold);
+}
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+/* Main Content */
+.main-content {
+  margin-left: var(--sidebar-width);
+  flex: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top Header */
+.top-header {
+  padding: 16px 32px;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.page-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 24px;
+  font-weight: 500;
+}
+.header-actions { display: flex; align-items: center; gap: 16px; }
+.notification-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+  position: relative;
+}
+.notification-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+.user-menu {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  cursor: pointer;
+  position: relative;
+}
+.user-name { font-size: 14px; }
+.user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+.role-badge {
+  padding: 3px 10px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  border-radius: 50px;
+  font-size: 10px;
+  color: var(--gold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.user-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 220px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  display: none;
+  z-index: 100;
+}
+.user-menu.open .user-menu-dropdown { display: block; }
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+.dropdown-item:hover { background: var(--bg-hover); }
+.dropdown-divider { height: 1px; background: var(--border); margin: 6px 0; }
+.logout-form { margin: 0; }
+.logout-btn { background: none; border: none; color: var(--error); padding: 10px 12px; border-radius: 8px; font-size: 14px; font-family: inherit; cursor: pointer; width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; }
+.logout-btn:hover { background: rgba(239,68,68,0.1); }
+
+/* Page Content */
+.page-content { padding: 32px; flex: 1; }
+
+/* Alerts */
+.alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }
+.alert-success { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); color: var(--success); }
+.alert-error { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--error); }
+
+/* Cards */
+.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 32px; }
+.stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.stat-label { font-size: 11px; color: var(--text-secondary); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 10px; }
+.stat-value { font-size: 28px; color: var(--gold); font-weight: 500; font-family: 'Cormorant Garamond', serif; }
+.stat-extra { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+h1, h2, h3 { font-family: 'Cormorant Garamond', serif; font-weight: 400; }
+h1 { font-size: 36px; margin-bottom: 24px; }
+h2 { font-size: 24px; margin-bottom: 16px; }
+h3 { font-size: 18px; margin-bottom: 12px; }
+
+/* Mobile */
+@media (max-width: 768px) {
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main-content { margin-left: 0; }
+  .mobile-menu-toggle { display: block !important; }
+}
+.mobile-menu-toggle {
+  display: none;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 18px;
+}
+</style>
+@yield('head')
+</head>
+<body>
+@auth('aurum')
+<div class="app-wrapper">
+
+  {{-- SIDEBAR --}}
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <a href="/app/dashboard" class="sidebar-logo">AURUM</a>
+      <div class="sidebar-tagline">Trade · Gold</div>
+    </div>
+    
+    <nav class="sidebar-nav">
+      @include('app.partials.sidebar-' . auth('aurum')->user()->role->value)
+    </nav>
+  </aside>
+
+  {{-- MAIN CONTENT --}}
+  <div class="main-content">
+    
+    {{-- TOP HEADER --}}
+    <header class="top-header">
+      <div style="display: flex; align-items: center; gap: 16px;">
+        <button class="mobile-menu-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+        <h1 class="page-title">@yield('page-title', 'Dashboard')</h1>
+      </div>
+      
+      <div class="header-actions">
+        <a href="{{ route("app.user.notifications") }}" class="notification-btn" title="Notifications" id="notif-bell" style="position: relative; color: inherit; text-decoration: none; padding: 8px; border-radius: 50%; display: inline-block;">
+          🔔
+          <span id="notif-count" style="display: none; position: absolute; top: 0; right: 0; background: var(--error); color: white; border-radius: 50px; padding: 2px 6px; font-size: 10px; font-weight: 500; min-width: 18px; text-align: center;">0</span>
+        </a>
+        
+        <div class="user-menu" onclick="this.classList.toggle('open')">
+          <span class="user-name">{{ auth('aurum')->user()->name }}</span>
+          <div class="user-avatar">{{ strtoupper(substr(auth('aurum')->user()->name, 0, 1)) }}</div>
+          
+          <div class="user-menu-dropdown">
+            <a href="/app/profile" class="dropdown-item">
+              <span>👤</span> Profile
+            </a>
+            <a href="/app/settings" class="dropdown-item">
+              <span>⚙️</span> Settings
+            </a>
+            <a href="/app/security" class="dropdown-item">
+              <span>🔒</span> Security & 2FA
+            </a>
+            <div class="dropdown-divider"></div>
+            <form action="/app/logout" method="POST" class="logout-form">
+              @csrf
+              <button type="submit" class="logout-btn">
+                <span>🚪</span> Sign out
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    {{-- PAGE CONTENT --}}
+    <div class="page-content">
+      @if (session('success'))
+        <div class="alert alert-success">{{ session('success') }}</div>
+      @endif
+      @if ($errors->any())
+        <div class="alert alert-error">
+          @foreach ($errors->all() as $error)
+            {{ $error }}@if (!$loop->last)<br>@endif
+          @endforeach
+        </div>
+      @endif
+      
+      @yield('content')
+    </div>
+  </div>
+</div>
+@endauth
+
+@yield('scripts')
+
+<script>
+// Close user menu on outside click
+document.addEventListener('click', function(e) {
+  const menu = document.querySelector('.user-menu');
+  if (menu && !menu.contains(e.target)) {
+    menu.classList.remove('open');
+  }
+});
+</script>
+
+<script>
+// Notification polling · update unread count every 30 seconds
+async function refreshNotifications() {
+  try {
+    const response = await fetch('{{ route("app.user.notifications.fetch") }}', {
+      headers: { 'Accept': 'application/json' },
+      credentials: 'same-origin'
+    });
+    const data = await response.json();
+    const count = data.unread_count || 0;
+    const badge = document.getElementById('notif-count');
+    if (badge) {
+      if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+  } catch (err) {
+    // Silent fail
+  }
+}
+
+// Initial load + polling
+refreshNotifications();
+setInterval(refreshNotifications, 30000);
+</script>
+</body>
+</html>

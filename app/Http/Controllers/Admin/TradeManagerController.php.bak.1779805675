@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\Trading\SignalGenerator;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class TradeManagerController extends Controller
+{
+    // Brain: kitne trade ke baad faisla bharosemand
+    private const MIN_TRADES = 15;
+    private const WIN_THRESHOLD = 55.0;
+
+    public function index()
+    {
+        $pending = DB::table('aurum_signals')
+            ->where('status', 'pending')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        foreach ($pending as $sig) {
+            $sig->brain = $this->evaluate($sig);
+        }
+
+        $stats = [
+            'pending'   => $pending->count(),
+            'layak'     => $pending->where('brain.verdict', 'TRADE-LAYAK')->count(),
+            'avoid'     => $pending->where('brain.verdict', 'AVOID')->count(),
+            'no_data'   => $pending->where('brain.verdict', 'ANUBHAV-KAM')->count(),
+        ];
+
+        return view('app.admin.trade-manager.index', compact('pending', 'stats'));
+    }
+
+    /**
+     * Brain — group x structure ka record padh kar faisla.
+     */
+    private function evaluate($sig): array
+    {
+        $out = [
+            'verdict'      => 'ANUBHAV-KAM',
+            'reason'       => 'Group memory abhi khali',
+            'trades_count' => 0,
+            'win_pct'      => null,
+            'mfe_low'      => null,
+            'mfe_high'     => null,
+            'mae_low'      => null,
+            'mae_high'     => null,
+        ];
+
+        if (!$sig->sub_category) {
+            $out['reason'] = 'Signal mein group (sub_category) nahi';
+            return $out;
+        }
+
+        // Group ka anubhav — seedha aurum_signals se, sub_category waale purane resolved signal
+        $rows = DB::table('aurum_signals')
+            ->where('sub_category', $sig->sub_category)
+            ->whereNotIn('outcome', ['pending', 'cancelled'])
+            ->whereNotNull('mfe_dollars')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            $out['reason'] = 'Is group ka koi resolved signal nahi';
+            return $out;
+        }
+
+        $wins = ['win', 'tp_hit', 'expired_in_profit'];
+        $mem = (object) [
+            'trades_count' => $rows->count(),
+            'win_count'    => $rows->whereIn('outcome', $wins)->count(),
+            'mfe_low'      => (float) $rows->min('mfe_dollars'),
+            'mfe_high'     => (float) $rows->max('mfe_dollars'),
+            'mae_low'      => (float) $rows->min('mae_dollars'),
+            'mae_high'     => (float) $rows->max('mae_dollars'),
+        ];
+
+        $out['trades_count'] = $mem->trades_count;
+        $out['mfe_low']      = $mem->mfe_low;
+        $out['mfe_high']     = $mem->mfe_high;
+        $out['mae_low']      = $mem->mae_low;
+        $out['mae_high']     = $mem->mae_high;
+        $out['win_pct']      = $mem->trades_count > 0
+            ? round($mem->win_count / $mem->trades_count * 100, 1)
+            : null;
+
+        if ($mem->trades_count < self::MIN_TRADES) {
+            $out['verdict'] = 'ANUBHAV-KAM';
+            $out['reason']  = "Sirf {$mem->trades_count} trade — bharosemand faisle ke liye " . self::MIN_TRADES . "+ chahiye";
+            return $out;
+        }
+
+        if ($out['win_pct'] >= self::WIN_THRESHOLD) {
+            $out['verdict'] = 'TRADE-LAYAK';
+            $out['reason']  = "Win {$out['win_pct']}% ({$mem->trades_count} trade) — threshold se upar";
+        } else {
+            $out['verdict'] = 'AVOID';
+            $out['reason']  = "Win {$out['win_pct']}% ({$mem->trades_count} trade) — threshold se neeche";
+        }
+
+        return $out;
+    }
+
+    /**
+     * Signal ko approval/execute ke liye aage bhejo.
+     */
+    public function send(Request $request, $id, SignalGenerator $generator)
+    {
+        $result = $generator->approveAndExecute($id);
+
+        if (isset($result['error'])) {
+            return back()->withErrors(['error' => $result['error']]);
+        }
+
+        return back()->with('success',
+            "Signal {$result['signal_id']} bheja gaya · Order {$result['order_uuid']} queue mein");
+    }
+}

@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\Trading\SignalGenerator;
+use App\Services\Trading\SignalPatternTracker;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class TradeManagerController extends Controller
+{
+    // Brain: kitne trade ke baad faisla bharosemand
+    private const MIN_TRADES = 15;
+    private const WIN_THRESHOLD = 55.0;
+
+    public function index()
+    {
+        $pending = DB::table('aurum_signals')
+            ->where('status', 'pending')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        foreach ($pending as $sig) {
+            $sig->brain = $this->evaluate($sig);
+        }
+
+        $stats = [
+            'pending'   => $pending->count(),
+            'layak'     => $pending->where('brain.verdict', 'TRADE-LAYAK')->count(),
+            'avoid'     => $pending->where('brain.verdict', 'AVOID')->count(),
+            'no_data'   => $pending->where('brain.verdict', 'ANUBHAV-KAM')->count(),
+        ];
+
+        $lotSize = DB::table('aurum_settings')->where('key', 'signal_lot_size')->value('value');
+
+        return view('app.admin.trade-manager.index', compact('pending', 'stats', 'lotSize'));
+    }
+
+    /**
+     * Position size (signal_lot_size) save karo — har signal-trade par lagu.
+     */
+    public function saveSettings(Request $request)
+    {
+        $lot = (float) $request->input('lot_size');
+        if ($lot <= 0) {
+            return back()->withErrors(['error' => 'Lot size 0 se bada hona chahiye']);
+        }
+        DB::table('aurum_settings')->where('key', 'signal_lot_size')->update([
+            'value'      => $lot,
+            'updated_at' => now(),
+        ]);
+        return back()->with('success', "Position size {$lot} save ho gaya — har signal-trade par lagu");
+    }
+
+    /**
+     * Brain — group x structure ka record padh kar faisla.
+     */
+    private function evaluate($sig): array
+    {
+        $out = [
+            'verdict'      => 'ANUBHAV-KAM',
+            'reason'       => 'Group memory abhi khali',
+            'trades_count' => 0,
+            'win_pct'      => null,
+            'mfe_low'      => null,
+            'mfe_high'     => null,
+            'mae_low'      => null,
+            'mae_high'     => null,
+        ];
+
+        if (!$sig->sub_category) {
+            $out['reason'] = 'Signal mein group (sub_category) nahi';
+            return $out;
+        }
+
+        // Group ka anubhav — sub_category waale purane resolved signal (outlier-filter ke saath)
+        $mem = SignalPatternTracker::groupMemory($sig->sub_category);
+
+        if (!$mem) {
+            $out['reason'] = 'Is group ka koi resolved signal nahi';
+            return $out;
+        }
+
+        $out['trades_count'] = $mem->trades_count;
+        $out['mfe_low']      = $mem->mfe_low;
+        $out['mfe_high']     = $mem->mfe_high;
+        $out['mae_low']      = $mem->mae_low;
+        $out['mae_high']     = $mem->mae_high;
+        $out['win_pct']      = $mem->trades_count > 0
+            ? round($mem->win_count / $mem->trades_count * 100, 1)
+            : null;
+
+        if ($mem->trades_count < self::MIN_TRADES) {
+            $out['verdict'] = 'ANUBHAV-KAM';
+            $out['reason']  = "Sirf {$mem->trades_count} trade — bharosemand faisle ke liye " . self::MIN_TRADES . "+ chahiye";
+            return $out;
+        }
+
+        if ($out['win_pct'] >= self::WIN_THRESHOLD) {
+            $out['verdict'] = 'TRADE-LAYAK';
+            $out['reason']  = "Win {$out['win_pct']}% ({$mem->trades_count} trade) — threshold se upar";
+        } else {
+            $out['verdict'] = 'AVOID';
+            $out['reason']  = "Win {$out['win_pct']}% ({$mem->trades_count} trade) — threshold se neeche";
+        }
+
+        return $out;
+    }
+
+    /**
+     * Signal ko approval/execute ke liye aage bhejo.
+     */
+    public function send(Request $request, $id, SignalGenerator $generator)
+    {
+        $result = $generator->approveAndExecute($id);
+
+        if (isset($result['error'])) {
+            return back()->withErrors(['error' => $result['error']]);
+        }
+
+        return back()->with('success',
+            "Signal {$result['signal_id']} bheja gaya · Order {$result['order_uuid']} queue mein");
+    }
+
+    /**
+     * Pending signal ko reject karo — koi trade nahi jaata.
+     */
+    public function reject($id)
+    {
+        $sig = DB::table('aurum_signals')->where('id', $id)->first();
+        if (!$sig) {
+            return back()->withErrors(['error' => 'Signal nahi mila']);
+        }
+        if ($sig->status !== 'pending') {
+            return back()->withErrors(['error' => "Signal {$sig->signal_id} pending nahi hai — reject nahi ho sakta"]);
+        }
+        DB::table('aurum_signals')->where('id', $id)->update([
+            'status'           => 'rejected',
+            'rejection_reason' => 'Trade Manager se manually reject kiya',
+            'updated_at'       => now(),
+        ]);
+        return back()->with('success', "Signal {$sig->signal_id} reject kar diya gaya");
+    }
+}

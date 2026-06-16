@@ -1,0 +1,33 @@
+<?php
+
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+use Illuminate\Support\Facades\Schedule;
+
+// Signal Intelligence · run on M15 candle close (00, 15, 30, 45 of every hour)
+Schedule::command('aurum:generate-signal')
+    ->cron('0,15,30,45 * * * *')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/signals.log'));
+
+// Signal lifecycle · resolve outcomes + reconcile status
+Schedule::command('aurum:evaluate-signals')
+    ->everyTwoMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/signals.log'));
+// Daily learning report · roz raat 11:55 PM
+Schedule::command('aurum:daily-learning')
+    ->dailyAt('23:55')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/signals.log'));
+
+// Trade Brain · khule signal-trades manage karo (har minute, andar 15-sec loop)
+Schedule::command('aurum:trade-brain')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/signals.log'));

@@ -1,0 +1,307 @@
+@extends('app.layouts.authenticated')
+
+@section('title', 'Trading Dashboard')
+@section('page-title', 'Trading Dashboard')
+
+@section('content')
+<div style="margin-bottom: 24px;">
+  <h1>Trading Dashboard</h1>
+  <p style="color: var(--text-secondary);">XAUUSDc · Gold trading · Admin-mediated execution</p>
+</div>
+
+{{-- Live Price + Balance Banner --}}
+<div class="card" style="background: linear-gradient(135deg, var(--bg-card) 0%, var(--gold-soft) 100%); margin-bottom: 24px;">
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 20px;">
+    <div>
+      <div class="stat-label">XAUUSDc Live Price</div>
+      @if($currentPrice)
+        <div style="font-size: 32px; color: var(--gold); font-family: 'Cormorant Garamond';">${{ number_format($currentPrice['ask'], 2) }}</div>
+        <div style="font-size: 11px; color: var(--text-secondary);">Bid: ${{ number_format($currentPrice['bid'], 2) }} · Spread: ${{ number_format($currentPrice['spread'], 2) }}</div>
+      @else
+        <div style="font-size: 24px; color: var(--error);">Price Unavailable</div>
+        <div style="font-size: 11px;">EA may be offline</div>
+      @endif
+    </div>
+    <div>
+      <div class="stat-label">Wallet Balance</div>
+      <div style="font-size: 28px; color: var(--gold); font-family: 'Cormorant Garamond';">{{ number_format($wallet['balance_usc']) }} USC</div>
+      <div style="font-size: 11px; color: var(--text-muted);">${{ number_format($wallet['balance_usc']/100, 2) }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Floating P&L</div>
+      <div style="font-size: 28px; color: {{ $floatingPnl >= 0 ? 'var(--success)' : 'var(--error)' }}; font-family: 'Cormorant Garamond';">
+        {{ $floatingPnl >= 0 ? '+' : '' }}{{ number_format($floatingPnl) }} USC
+      </div>
+      <div style="font-size: 11px; color: var(--text-muted);">{{ $openTrades->count() }} open trades</div>
+    </div>
+    <div>
+      <div class="stat-label">Projected Balance</div>
+      <div style="font-size: 28px; color: {{ $projectedBalance < $settings->margin_call_threshold_usc ? 'var(--error)' : 'var(--success)' }}; font-family: 'Cormorant Garamond';">{{ number_format($projectedBalance) }} USC</div>
+      <div style="font-size: 11px; color: var(--text-muted);">Margin call at {{ number_format($settings->margin_call_threshold_usc) }} USC</div>
+    </div>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 2fr; gap: 16px;">
+  {{-- LEFT · Place Order Form --}}
+  <div>
+    <div class="card">
+      <h2>Place New Trade</h2>
+      <p style="color: var(--text-secondary); font-size: 12px;">Trade will require admin approval before execution</p>
+      
+      @if(!$currentPrice)
+      <div style="margin-top: 16px; padding: 12px; background: rgba(239,68,68,0.1); border-radius: 6px; color: var(--error); font-size: 13px;">
+        ⚠ Market data unavailable · Cannot place trades right now
+      </div>
+      @else
+      <form method="POST" action="{{ route('app.user.trade.submit-order') }}" style="margin-top: 16px;">
+        @csrf
+        
+        <div class="form-group">
+          <label class="form-label">Direction</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <label style="cursor: pointer;">
+              <input type="radio" name="order_type" value="buy" required style="position: absolute; opacity: 0; pointer-events: none;" id="buy-radio">
+              <div onclick="document.getElementById('buy-radio').checked = true; updateColors();" style="padding: 12px; background: rgba(16,185,129,0.1); border: 2px solid var(--success); border-radius: 6px; text-align: center; color: var(--success); font-weight: 500;">
+                BUY (LONG)
+              </div>
+            </label>
+            <label style="cursor: pointer;">
+              <input type="radio" name="order_type" value="sell" required style="position: absolute; opacity: 0; pointer-events: none;" id="sell-radio">
+              <div onclick="document.getElementById('sell-radio').checked = true; updateColors();" style="padding: 12px; background: rgba(239,68,68,0.1); border: 2px solid var(--error); border-radius: 6px; text-align: center; color: var(--error); font-weight: 500;">
+                SELL (SHORT)
+              </div>
+            </label>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Lot Size</label>
+          <input type="number" name="lot_size" class="form-input" min="0.01" max="1.00" step="0.01" value="0.01" required id="lot-input" oninput="calcMargin()">
+          <small style="color: var(--text-muted); font-size: 11px;">Min 0.01 · Max 1.00</small>
+        </div>
+        
+        <div style="padding: 12px; background: var(--bg); border-radius: 6px; margin-bottom: 12px;">
+          <div style="font-size: 11px; color: var(--text-secondary);">Estimated Margin Required</div>
+          <div style="font-size: 18px; color: var(--gold);" id="margin-display">~2,300 USC ($23)</div>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Stop Loss (optional)</label>
+          <input type="number" name="sl_price" class="form-input" step="0.01" placeholder="e.g. {{ $currentPrice ? number_format($currentPrice['ask'] - 5, 2) : '0' }}">
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Take Profit (optional)</label>
+          <input type="number" name="tp_price" class="form-input" step="0.01" placeholder="e.g. {{ $currentPrice ? number_format($currentPrice['ask'] + 10, 2) : '0' }}">
+        </div>
+        
+        <button type="submit" class="form-button">Submit Order</button>
+        <small style="color: var(--text-muted); margin-top: 8px; display: block; font-size: 11px;">Waits for admin approval before MT5 execution</small>
+      </form>
+      @endif
+    </div>
+    
+    {{-- Trade Settings --}}
+    <div class="card" style="margin-top: 16px;">
+      <h3>Trade Settings</h3>
+      <form method="POST" action="{{ route('app.user.trade.settings') }}" style="margin-top: 16px;">
+        @csrf
+        
+        <div class="form-group">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" name="auto_trade_enabled" value="1" {{ $settings->auto_trade_enabled ? 'checked' : '' }}>
+            <span style="font-weight: 500;">Auto-Trade on Signals</span>
+          </label>
+          <small style="color: var(--text-muted); font-size: 11px;">Follow admin signals automatically</small>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Auto-Trade Lot Size</label>
+          <input type="number" name="auto_trade_lot_size" class="form-input" step="0.01" min="0.01" max="1.00" value="{{ $settings->auto_trade_lot_size }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Min Signal Confidence (%)</label>
+          <input type="number" name="min_signal_confidence" class="form-input" min="50" max="100" value="{{ $settings->min_signal_confidence ?? 70 }}">
+          <small style="color: var(--text-muted); font-size: 11px;">Only auto-trade signals with confidence above this</small>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Margin Call Threshold (USC)</label>
+          <input type="number" name="margin_call_threshold_usc" class="form-input" step="1000" min="10000" value="{{ $settings->margin_call_threshold_usc }}">
+          <small style="color: var(--text-muted); font-size: 11px;">Auto-close at balance below this · default 50,000 ($500)</small>
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">Max Daily Loss (USC)</label>
+          <input type="number" name="max_daily_loss_usc" class="form-input" step="10000" min="10000" value="{{ $settings->max_daily_loss_usc }}">
+        </div>
+        
+        <button type="submit" class="form-button">Save Settings</button>
+      </form>
+    </div>
+  </div>
+  
+  {{-- RIGHT · Open + Pending --}}
+  <div>
+    {{-- Open Trades --}}
+    <div class="card">
+      <h2>Open Trades ({{ $openTrades->count() }})</h2>
+      
+      @if($openTrades->count() === 0)
+        <div style="text-align: center; padding: 40px; color: var(--text-secondary);">
+          <p>No open trades</p>
+        </div>
+      @else
+      <div style="overflow-x: auto; margin-top: 12px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <th style="padding: 8px; text-align: left;">Type</th>
+              <th style="padding: 8px; text-align: right;">Lot</th>
+              <th style="padding: 8px; text-align: right;">Entry</th>
+              <th style="padding: 8px; text-align: right;">Current</th>
+              <th style="padding: 8px; text-align: right;">P&L</th>
+              <th style="padding: 8px; text-align: center;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach($openTrades as $trade)
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 8px;">
+                <span style="color: {{ $trade->trade_type === 'buy' ? 'var(--success)' : 'var(--error)' }};">
+                  {{ strtoupper($trade->trade_type) }}
+                </span>
+              </td>
+              <td style="padding: 8px; text-align: right;">{{ $trade->lot_size }}</td>
+              <td style="padding: 8px; text-align: right;">${{ number_format($trade->entry_price, 2) }}</td>
+              <td style="padding: 8px; text-align: right;">${{ number_format($trade->current_price ?? $trade->entry_price, 2) }}</td>
+              <td style="padding: 8px; text-align: right; color: {{ $trade->floating_pnl_usc >= 0 ? 'var(--success)' : 'var(--error)' }};">
+                {{ $trade->floating_pnl_usc >= 0 ? '+' : '' }}{{ number_format($trade->floating_pnl_usc) }}
+              </td>
+              <td style="padding: 8px; text-align: center;">
+                <form method="POST" action="{{ route('app.user.trade.close', $trade->id) }}" style="display: inline;">
+                  @csrf
+                  <button type="submit" onclick="return confirm('Request close for this trade?')" style="background: rgba(239,68,68,0.1); border: 1px solid var(--error); color: var(--error); padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 11px;">Close</button>
+                </form>
+              </td>
+            </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+      @endif
+    </div>
+    
+    {{-- Pending Orders --}}
+    @if($pendingOrders->count() > 0)
+    <div class="card" style="margin-top: 16px;">
+      <h2>Pending Orders ({{ $pendingOrders->count() }})</h2>
+      <p style="color: var(--text-secondary); font-size: 12px;">Awaiting admin approval / MT5 execution</p>
+      
+      <div style="overflow-x: auto; margin-top: 12px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <th style="padding: 8px; text-align: left;">Reference</th>
+              <th style="padding: 8px; text-align: center;">Type</th>
+              <th style="padding: 8px; text-align: right;">Lot</th>
+              <th style="padding: 8px; text-align: center;">Status</th>
+              <th style="padding: 8px; text-align: right;">When</th>
+              <th style="padding: 8px; text-align: center;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach($pendingOrders as $order)
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 8px; font-family: monospace; font-size: 11px;">{{ $order->reference }}</td>
+              <td style="padding: 8px; text-align: center; color: {{ $order->order_type === 'buy' ? 'var(--success)' : 'var(--error)' }};">{{ strtoupper($order->order_type) }}</td>
+              <td style="padding: 8px; text-align: right;">{{ $order->lot_size }}</td>
+              <td style="padding: 8px; text-align: center;">
+                <span style="padding: 2px 8px; border-radius: 50px; font-size: 10px; background: rgba(245,158,11,0.1); color: var(--warning);">
+                  @if($order->approval_status === 'approved')
+                    {{ strtoupper($order->approval_status) }}
+                  @else
+                    {{ strtoupper($order->approval_status) }}
+                  @endif
+                </span>
+              </td>
+              <td style="padding: 8px; text-align: right; color: var(--text-secondary); font-size: 11px;">{{ \Carbon\Carbon::parse($order->created_at)->diffForHumans() }}</td>
+              <td style="padding: 8px; text-align: center;">
+                @if($order->approval_status === 'pending')
+                  <form method="POST" action="{{ route('app.user.trade.cancel-order', $order->id) }}" style="display: inline;">
+                    @csrf
+                    <button type="submit" onclick="return confirm('Cancel order?')" style="background: rgba(239,68,68,0.1); border: 1px solid var(--error); color: var(--error); padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 11px;">Cancel</button>
+                  </form>
+                @endif
+              </td>
+            </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    </div>
+    @endif
+    
+    {{-- Closed Trades --}}
+    @if($closedTrades->count() > 0)
+    <div class="card" style="margin-top: 16px;">
+      <h2>Closed Trades (last 20)</h2>
+      <div style="overflow-x: auto; margin-top: 12px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <th style="padding: 6px; text-align: left;">Ref</th>
+              <th style="padding: 6px; text-align: center;">Type</th>
+              <th style="padding: 6px; text-align: right;">Entry/Exit</th>
+              <th style="padding: 6px; text-align: right;">P&L</th>
+              <th style="padding: 6px; text-align: center;">Reason</th>
+              <th style="padding: 6px; text-align: right;">When</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach($closedTrades as $trade)
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 6px; font-family: monospace; font-size: 10px;">{{ $trade->reference }}</td>
+              <td style="padding: 6px; text-align: center; color: {{ $trade->trade_type === 'buy' ? 'var(--success)' : 'var(--error)' }};">{{ strtoupper($trade->trade_type) }} {{ $trade->lot_size }}</td>
+              <td style="padding: 6px; text-align: right; font-size: 11px;">${{ number_format($trade->entry_price, 2) }} → ${{ number_format($trade->exit_price, 2) }}</td>
+              <td style="padding: 6px; text-align: right; color: {{ $trade->net_pnl_usc >= 0 ? 'var(--success)' : 'var(--error)' }};">{{ $trade->net_pnl_usc >= 0 ? '+' : '' }}{{ number_format($trade->net_pnl_usc) }} USC</td>
+              <td style="padding: 6px; text-align: center; font-size: 10px;">{{ str_replace(['closed_', '_'], ['', ' '], $trade->status) }}</td>
+              <td style="padding: 6px; text-align: right; color: var(--text-secondary); font-size: 10px;">{{ \Carbon\Carbon::parse($trade->closed_at)->diffForHumans() }}</td>
+            </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    </div>
+    @endif
+  </div>
+</div>
+
+<script>
+const currentPrice = {{ $currentPrice ? $currentPrice['ask'] : 0 }};
+
+function calcMargin() {
+  const lot = parseFloat(document.getElementById('lot-input').value) || 0;
+  const margin = lot * 100 * currentPrice * 0.005;
+  const usc = Math.round(margin * 100);
+  document.getElementById('margin-display').textContent = '~' + usc.toLocaleString() + ' USC ($' + margin.toFixed(2) + ')';
+}
+
+function updateColors() {
+  document.querySelectorAll('input[name="order_type"]').forEach(r => {
+    const div = r.parentElement.querySelector('div');
+    if (r.checked) {
+      div.style.border = '3px solid ' + (r.value === 'buy' ? 'var(--success)' : 'var(--error)');
+      div.style.boxShadow = '0 0 10px ' + (r.value === 'buy' ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)');
+    } else {
+      div.style.border = '2px solid ' + (r.value === 'buy' ? 'var(--success)' : 'var(--error)');
+      div.style.boxShadow = 'none';
+    }
+  });
+}
+
+// Calculate initial margin
+if (currentPrice > 0) calcMargin();
+</script>
+@endsection

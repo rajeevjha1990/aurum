@@ -1,0 +1,40 @@
+<div class="nav-section">Overview</div>
+<a href="/app/user/dashboard" class="nav-item {{ request()->is('app/user/dashboard') ? 'active' : '' }}">
+  <span class="nav-icon">📊</span> Dashboard
+</a>
+
+<div class="nav-section">Trading</div>
+<a href="/app/user/trade/dashboard" class="nav-item {{ request()->is('app/user/trade*') ? 'active' : '' }}">
+  <span class="nav-icon">📈</span> Trade Dashboard
+</a>
+
+<div class="nav-section">P2P Trading</div>
+<a href="/app/user/p2p/marketplace" class="nav-item {{ request()->is('app/user/p2p/marketplace*') ? 'active' : '' }}">
+  <span class="nav-icon">🛒</span> Marketplace
+</a>
+<a href="/app/user/p2p/create-offer" class="nav-item {{ request()->is('app/user/p2p/create-offer*') ? 'active' : '' }}">
+  <span class="nav-icon">➕</span> Create Offer
+</a>
+<a href="/app/user/p2p/my-offers" class="nav-item {{ request()->is('app/user/p2p/my-offers*') ? 'active' : '' }}">
+  <span class="nav-icon">📋</span> My Offers
+</a>
+<a href="/app/user/p2p/my-trades" class="nav-item {{ request()->is('app/user/p2p/my-trades*') ? 'active' : '' }}">
+  <span class="nav-icon">🔄</span> My Trades
+</a>
+
+<div class="nav-section">Account</div>
+<a href="/app/user/reports" class="nav-item {{ request()->is("app/user/reports*") ? "active" : "" }}">
+  <span class="nav-icon">📊</span> Reports
+</a>
+<a href="/app/user/notifications" class="nav-item {{ request()->is("app/user/notifications*") ? "active" : "" }}">
+  <span class="nav-icon">🔔</span> Notifications
+</a>
+<a href="/app/user/tickets" class="nav-item {{ request()->is("app/user/tickets*") ? "active" : "" }}">
+  <span class="nav-icon">🎫</span> Support Tickets
+</a>
+<a href="/app/user/profile" class="nav-item {{ request()->is("app/user/profile*") ? "active" : "" }}">
+  <span class="nav-icon">👤</span> Profile
+</a>
+<a href="/app/security" class="nav-item">
+  <span class="nav-icon">🔒</span> Security
+</a>

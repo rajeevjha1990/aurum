@@ -1,0 +1,122 @@
+@extends('app.layouts.authenticated')
+@section('title', 'Signals · XAUUSD')
+@section('page-title', 'Signals')
+
+@section('content')
+
+{{-- STATS --}}
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px;">
+  <div class="stat-card">
+    <div class="stat-label">total signals</div>
+    <div class="stat-value">{{ $stats['total'] }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">active now</div>
+    <div class="stat-value t-gold">{{ $stats['active'] }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">win rate</div>
+    <div class="stat-value {{ $stats['win_rate'] >= 60 ? 't-buy' : ($stats['win_rate'] >= 40 ? 't-warn' : 't-sell') }}">{{ $stats['win_rate'] }}%</div>
+    <div class="stat-extra">{{ $stats['wins'] }}W / {{ $stats['losses'] }}L</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">outcomes</div>
+    <div class="stat-value">{{ $stats['wins'] + $stats['losses'] }}</div>
+    <div class="stat-extra">closed signals</div>
+  </div>
+</div>
+
+{{-- FILTER --}}
+<div style="display: flex; gap: 8px; margin-bottom: 18px;">
+  <a href="?status=active" class="btn {{ $status === 'active' ? '' : 'btn-outline' }}" style="padding: 8px 16px;">
+    <i class="ti ti-broadcast"></i> Active
+  </a>
+  <a href="?status=closed" class="btn {{ $status === 'closed' ? '' : 'btn-outline' }}" style="padding: 8px 16px;">
+    <i class="ti ti-history"></i> Closed
+  </a>
+  <a href="?status=all" class="btn {{ $status === 'all' ? '' : 'btn-outline' }}" style="padding: 8px 16px;">
+    <i class="ti ti-list"></i> All
+  </a>
+</div>
+
+{{-- SIGNALS GRID --}}
+@if(count($signals) === 0)
+<div class="card">
+  <div style="padding: 60px 20px; text-align: center;">
+    <i class="ti ti-broadcast-off" style="font-size: 48px; color: var(--text-faint);"></i>
+    <p style="margin-top: 12px; color: var(--text-muted); font-size: 13px;">No signals found</p>
+    <p style="margin-top: 4px; color: var(--text-faint); font-size: 11px;">Admin generates signals · they will appear here</p>
+  </div>
+</div>
+@else
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px;">
+  @foreach($signals as $sig)
+  <div class="card" style="padding: 0; border-left: 3px solid {{ $sig->direction === 'buy' ? 'var(--success)' : 'var(--error)' }};">
+    
+    {{-- Header --}}
+    <div style="padding: 14px 16px; border-bottom: 1px solid var(--border-soft); display: flex; justify-content: space-between; align-items: center;">
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <span class="pill {{ $sig->direction === 'buy' ? 'pill-buy' : 'pill-sell' }}" style="font-size: 11px;">
+          <i class="ti ti-arrow-{{ $sig->direction === 'buy' ? 'up' : 'down' }}-right"></i>
+          {{ strtoupper($sig->direction) }}
+        </span>
+        <span class="font-display" style="font-size: 15px; color: var(--text);">{{ $sig->symbol }}</span>
+        <span class="num-xs t-muted">{{ $sig->timeframe }}</span>
+      </div>
+      <div style="text-align: right;">
+        @if($sig->outcome === 'win')
+          <span class="pill pill-buy">✓ WIN</span>
+        @elseif($sig->outcome === 'loss')
+          <span class="pill pill-sell">✗ LOSS</span>
+        @elseif(in_array($sig->status, ['active', 'distributed', 'approved']))
+          <span class="pill pill-gold">{{ strtoupper($sig->status) }}</span>
+        @else
+          <span class="pill" style="background: rgba(107,114,128,0.15); color: var(--text-muted);">{{ strtoupper($sig->status) }}</span>
+        @endif
+      </div>
+    </div>
+
+    {{-- Price Levels --}}
+    <div style="padding: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+      <div>
+        <div class="num-xs t-muted" style="text-transform: uppercase; letter-spacing: 0.14em;">entry</div>
+        <div class="num num-md t-gold">${{ number_format($sig->entry_price, 2) }}</div>
+      </div>
+      <div>
+        <div class="num-xs t-sell" style="text-transform: uppercase; letter-spacing: 0.14em;">stop loss</div>
+        <div class="num num-md t-sell">${{ number_format($sig->sl_price, 2) }}</div>
+      </div>
+      <div>
+        <div class="num-xs t-buy" style="text-transform: uppercase; letter-spacing: 0.14em;">take profit</div>
+        <div class="num num-md t-buy">${{ number_format($sig->tp_price, 2) }}</div>
+      </div>
+    </div>
+
+    {{-- Meta --}}
+    <div style="padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--border-soft); display: flex; justify-content: space-between; align-items: center;">
+      <div style="display: flex; gap: 14px; align-items: center;">
+        <div>
+          <div class="num-xs t-muted">confidence</div>
+          <div class="num num-sm {{ $sig->confidence >= 70 ? 't-buy' : ($sig->confidence >= 50 ? 't-warn' : 't-sell') }}">{{ $sig->confidence }}%</div>
+        </div>
+        <div>
+          <div class="num-xs t-muted">R:R</div>
+          <div class="num num-sm">1 : {{ number_format($sig->rr_ratio, 2) }}</div>
+        </div>
+        @if($sig->outcome_pnl_usc !== null)
+        <div>
+          <div class="num-xs t-muted">P&L</div>
+          <div class="num num-sm {{ $sig->outcome_pnl_usc >= 0 ? 't-buy' : 't-sell' }}">{{ $sig->outcome_pnl_usc >= 0 ? '+' : '' }}{{ number_format($sig->outcome_pnl_usc) }} USC</div>
+        </div>
+        @endif
+      </div>
+      <div class="num-xs t-muted" style="text-align: right;">
+        {{ \Carbon\Carbon::parse($sig->signal_time)->diffForHumans() }}
+      </div>
+    </div>
+  </div>
+  @endforeach
+</div>
+@endif
+
+@endsection

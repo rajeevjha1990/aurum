@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class RunTradeBrain extends Command
+{
+    protected $signature = 'aurum:trade-brain';
+    protected $description = 'Trade-brain · khule signal-trades ko dekho aur manage karo';
+
+    // Faisla bharosemand maanne ke liye minimum trades
+    private const MIN_TRADES = 15;
+    // Range ka kitna % paar hone par action
+    private const NEAR_PCT = 0.80;
+
+    public function handle()
+    {
+        // Ek minute mein 4 chakkar — har 15 second
+        for ($i = 0; $i < 4; $i++) {
+            $this->runOnce();
+            if ($i < 3) {
+                sleep(15);
+            }
+        }
+        return 0;
+    }
+
+    private function runOnce()
+    {
+        $now = now();
+        $this->info('=== Trade Brain · ' . $now->format('Y-m-d H:i:s') . ' ===');
+
+        // Khule signal-trades — wo signal jinka linked_trade_id hai aur jinki position open hai
+        $openSignals = DB::table('aurum_signals')
+            ->whereNotNull('linked_trade_id')
+            ->where('status', 'executed')
+            ->get();
+
+        $checked = 0;
+        $closed  = 0;
+
+        foreach ($openSignals as $sig) {
+            // signal -> order -> ticket -> position
+            $order = DB::table('aurum_mt5_orders_queue')->where('id', $sig->linked_trade_id)->first();
+            if (!$order || !$order->result_ticket) {
+                continue;
+            }
+
+            $pos = DB::table('aurum_mt5_positions')
+                ->where('mt5_ticket', $order->result_ticket)
+                ->first();
+
+            // Position open nahi -> brain ka kaam nahi
+            if (!$pos || $pos->status !== 'open') {
+                continue;
+            }
+
+            $checked++;
+            $decision = $this->decide($sig, $pos);
+
+            // Faisla signal mein likho
+            DB::table('aurum_signals')->where('id', $sig->id)->update([
+                'brain_action'     => $decision['action'],
+                'brain_note'       => $decision['note'],
+                'brain_checked_at' => $now,
+                'updated_at'       => $now,
+            ]);
+
+            // Agar CLOSE karna hai -> orders_queue mein CLOSE order
+            if ($decision['close']) {
+                DB::table('aurum_mt5_orders_queue')->insert([
+                    'order_uuid'  => 'BRN' . strtoupper(Str::random(10)),
+                    'action'      => 'CLOSE',
+                    'symbol'      => $pos->symbol,
+                    'lot_size'    => $pos->lot_size,
+                    'mt5_ticket'  => $pos->mt5_ticket,
+                    'magic_number'=> 20260515,
+                    'comment'     => 'BrainClose-' . $sig->signal_id,
+                    'status'      => 'pending',
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ]);
+                $closed++;
+                $this->line("  CLOSE -> {$sig->signal_id} ({$decision['action']})");
+            } else {
+                $this->line("  {$decision['action']} -> {$sig->signal_id}");
+            }
+        }
+
+        $this->info("Checked: {$checked} · Closed: {$closed}");
+        return 0;
+    }
+
+    /**
+     * Brain ka faisla — ek khule trade par.
+     */
+    private function decide($sig, $pos): array
+    {
+        $pnl = (float) $pos->floating_pnl;
+
+        // Group ka anubhav — seedha aurum_signals se, sub_category waale purane resolved signal
+        $mem = null;
+        if ($sig->sub_category) {
+            $rows = DB::table('aurum_signals')
+                ->where('sub_category', $sig->sub_category)
+                ->whereNotIn('outcome', ['pending', 'cancelled'])
+                ->whereNotNull('mfe_dollars')
+                ->get();
+            if ($rows->isNotEmpty()) {
+                $wins = ['win', 'tp_hit', 'expired_in_profit'];
+                $mem = (object) [
+                    'trades_count' => $rows->count(),
+                    'win_count'    => $rows->whereIn('outcome', $wins)->count(),
+                    'mfe_high'     => (float) $rows->max('mfe_dollars'),
+                    'mae_high'     => (float) $rows->max('mae_dollars'),
+                ];
+            }
+        }
+
+        // Anubhav kam -> brain dakhal na de
+        if (!$mem || $mem->trades_count < self::MIN_TRADES) {
+            $cnt = $mem ? $mem->trades_count : 0;
+            return [
+                'action' => 'ANUBHAV-KAM',
+                'note'   => "Group record sirf {$cnt} trade — brain hold, TP/SL chalne do",
+                'close'  => false,
+            ];
+        }
+
+        $mfeHigh = (float) $mem->mfe_high;
+        $maeHigh = (float) $mem->mae_high;
+
+        // Trade nuksaan mein — reversal check
+        if ($pnl < 0 && $maeHigh > 0) {
+            $lossSize = abs($pnl);
+            if ($lossSize >= $maeHigh * self::NEAR_PCT) {
+                return [
+                    'action' => 'REVERSAL',
+                    'note'   => "Loss \${$lossSize} group MAE-range (\${$maeHigh}) ke paas — nikal jao",
+                    'close'  => true,
+                ];
+            }
+        }
+
+        // Trade munafe mein — chhoti-jeet ya breakout
+        if ($pnl > 0 && $mfeHigh > 0) {
+            if ($pnl >= $mfeHigh) {
+                return [
+                    'action' => 'BREAKOUT',
+                    'note'   => "Profit \${$pnl} group MFE-high (\${$mfeHigh}) se aage — hold, TP tak jane do",
+                    'close'  => false,
+                ];
+            }
+            if ($pnl >= $mfeHigh * self::NEAR_PCT) {
+                return [
+                    'action' => 'CHHOTI-JEET',
+                    'note'   => "Profit \${$pnl} group MFE-range (\${$mfeHigh}) ke paas — munafa lo",
+                    'close'  => true,
+                ];
+            }
+        }
+
+        return [
+            'action' => 'HOLD',
+            'note'   => "Trade range ke beech (PnL \${$pnl}) — chalne do",
+            'close'  => false,
+        ];
+    }
+}

@@ -1,0 +1,29 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+// Landing page routes (public)
+require __DIR__ . '/landing.php';
+
+// Authenticated dashboard
+Route::get('/dashboard', function () {
+    return view('dashboard');
+})->middleware(['auth', 'verified'])->name('dashboard');
+
+// Redirect default Laravel auth paths to Aurum app paths
+Route::get('/login', function () { return redirect('/app/login'); });
+Route::get('/register', function () { return redirect('/app/register'); });
+
+require __DIR__.'/auth.php';
+
+/*
+|--------------------------------------------------------------------------
+| Aurum App Routes (Phase 1+2)
+|--------------------------------------------------------------------------
+*/
+require __DIR__.'/app.php';
+
+/*
+| MT5 EA API Routes
+*/
+require __DIR__.'/api-mt5.php';

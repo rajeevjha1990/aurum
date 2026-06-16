@@ -1,0 +1,61 @@
+@extends('app.layouts.authenticated')
+
+@section('title', 'Dashboard · Aurum Trade')
+@section('page-title', 'Dashboard')
+
+@section('content')
+<div style="margin-bottom: 32px;">
+  <h1>Welcome, {{ $user->name }}</h1>
+  <p style="color: var(--text-secondary);">{{ now()->format('l, F j, Y') }}</p>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">Wallet Balance</div>
+    <div class="stat-value">{{ number_format($stats['balance_usc'] / 100, 2) }} USDT</div>
+    <div class="stat-extra">≈ ₹{{ number_format(($stats['balance_usc'] / 100) * 83.5, 2) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Position</div>
+    <div class="stat-value">{{ $stats['active_position'] ?? '—' }}</div>
+    <div class="stat-extra">No position open</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Today's Signals</div>
+    <div class="stat-value">{{ $stats['today_signals'] }}</div>
+    <div class="stat-extra">Last 24 hours</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pool Share</div>
+    <div class="stat-value">{{ $stats['pool_share'] }}%</div>
+    <div class="stat-extra">Family pool</div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+  <h2>Recent Activity</h2>
+  <p style="color: var(--text-secondary); margin-top: 12px;">No activity yet. Your trading history will appear here once you start.</p>
+</div>
+
+<div class="card">
+  <h2>Account Status</h2>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 16px;">
+    <div>
+      <div style="color: var(--text-secondary); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;">Email Verified</div>
+      <div>{{ $user->email_verified_at ? '✓ Yes' : '⚠ Pending' }}</div>
+    </div>
+    <div>
+      <div style="color: var(--text-secondary); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;">KYC Status</div>
+      <div>{{ $user->is_kyc_verified ? '✓ Verified' : '⚠ Not submitted' }}</div>
+    </div>
+    <div>
+      <div style="color: var(--text-secondary); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;">2FA</div>
+      <div>{{ $user->is_2fa_enabled ? '✓ Enabled' : '⚠ Disabled' }}</div>
+    </div>
+    <div>
+      <div style="color: var(--text-secondary); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;">Referral Code</div>
+      <div style="font-family: monospace; color: var(--gold);">{{ $user->referral_code }}</div>
+    </div>
+  </div>
+</div>
+@endsection

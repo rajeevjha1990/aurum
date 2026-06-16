@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use App\Services\Trading\SignalIntelligence;
+use App\Services\Trading\SignalClassifier;
+
+class GenerateSignal extends Command
+{
+    protected $signature = 'aurum:generate-signal';
+    protected $description = 'Run signal intelligence on M15 candle close';
+
+    public function handle()
+    {
+        $this->info('=== Signal Intelligence Run · ' . now()->format('Y-m-d H:i:s') . ' ===');
+
+        $intelligence = new SignalIntelligence();
+        $result = $intelligence->analyze('XAUUSDc');
+
+        if ($result['status'] === 'signal_ready') {
+
+            // ---- Replace-if-better guard ----
+            // Koi pending signal jiski entry window abhi khuli hai aur koi trade nahi khula
+            $newConf = (float) $result['confidence']; // percentage scale (e.g. 73)
+
+            $liveSignal = DB::table('aurum_signals')
+                ->where('status', 'pending')
+                ->whereNull('linked_trade_id')
+                ->whereNotNull('entry_valid_until')
+                ->where('entry_valid_until', '>', now())
+                ->orderByDesc('id')
+                ->first();
+
+            if ($liveSignal) {
+                $oldConf = (float) $liveSignal->confidence * 100; // DB decimal -> percentage
+
+                if ($newConf >= $oldConf + 10) {
+                    DB::table('aurum_signals')
+                        ->where('id', $liveSignal->id)
+                        ->update([
+                            'status'           => 'rejected',
+                            'outcome'          => 'cancelled',
+                            'rejection_reason' => 'Superseded by higher-confidence signal ('
+                                . round($oldConf, 1) . '% -> ' . round($newConf, 1) . '%)',
+                            'updated_at'       => now(),
+                        ]);
+                    $this->warn('↻ Replaced signal ' . $liveSignal->signal_id
+                        . ' (' . round($oldConf, 1) . '% -> ' . round($newConf, 1) . '%)');
+                } else {
+                    $this->warn('⚠️ Signal skipped: live signal ' . $liveSignal->signal_id
+                        . ' active (' . round($oldConf, 1) . '%), naya ' . round($newConf, 1)
+                        . '% — +10% margin nahi mila');
+                    return Command::SUCCESS;
+                }
+            }
+            // ---- end guard ----
+
+            // Pattern signature
+            $tracker = new \App\Services\Trading\SignalPatternTracker();
+            $patternSig = $tracker->generateSignature($result['direction'], $result['intelligence']);
+            // Market structure — sirf RECORD (signal generation nahi badalta)
+            $marketStructure = null;
+            $structureDetail = null;
+            $subCategory = strtolower($result['direction']) . '_unknown';
+            $dirAnalysis = $result['intelligence']['direction_analysis'] ?? null;
+            if ($dirAnalysis) {
+                $ms = (new SignalIntelligence())->calculateMarketStructure($dirAnalysis);
+                $marketStructure = $ms['structure'] ?? null;
+                $structureDetail = isset($ms['detail']) ? json_encode($ms['detail']) : null;
+                $subCategory = strtolower($result['direction']) . '_' . ($marketStructure ?? 'unknown');
+            }
+            // ---- Same-group block ----
+            // Ek group ka ek waqt sirf ek live signal. Usi group ka pending
+            // signal already hai to naya skip — clustering rokne ke liye.
+            $sameGroupLive = DB::table('aurum_signals')
+                ->where('pattern_signature', $patternSig)
+                ->where('outcome', 'pending')
+                ->orderByDesc('id')
+                ->first();
+
+            if ($sameGroupLive) {
+                $this->warn('⚠️ Signal skipped: same group already live'
+                    . ' — group [' . $patternSig . ']'
+                    . ' — live signal ' . $sameGroupLive->signal_id);
+                return Command::SUCCESS;
+            }
+            // ---- end same-group block ----
+
+            // Setup type classification
+            $setupType = (new SignalClassifier())
+                ->classify($result['intelligence'], $result['direction']);
+
+            // Save signal
+            $signalId = 'SIG' . strtoupper(Str::random(10));
+            DB::table('aurum_signals')->insert([
+                'signal_id' => $signalId,
+                'symbol' => 'XAUUSDc',
+                'timeframe' => 'M15',
+                'setup_type' => $setupType,
+                'direction' => $result['direction'],
+                'entry_price' => $result['entry_price'],
+                'sl_price' => $result['sl_price'],
+                'tp_price' => $result['tp_price'],
+                'confidence' => $result['confidence'] / 100,
+                'brain_agreement' => $result['intelligence']['direction_analysis']['score'] ?? 0,
+                'atr_value' => $result['intelligence']['targets_analysis']['atr'] ?? 0,
+                'rr_ratio' => $result['rr_ratio'],
+                'status' => 'pending',
+                'pattern_signature' => $patternSig,
+                'market_structure' => $marketStructure,
+                'sub_category' => $subCategory,
+                'structure_detail' => $structureDetail,
+                'guidance' => $result['guidance'] ?? null,
+                'entry_valid_until' => now()->addMinutes($result['entry_valid_minutes'] ?? 10),
+                'exit_recommended_by' => now()->addMinutes($result['exit_recommended_minutes'] ?? 90),
+                'market_context' => json_encode($result['intelligence']),
+                'signal_time' => now(),
+                'expires_at' => now()->addMinutes($result['exit_recommended_minutes'] ?? 90),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $this->info("🎯 SIGNAL GENERATED!");
+            $this->line("  ID: $signalId");
+            $this->line("  Direction: {$result['direction']}");
+            $this->line("  Setup: $setupType");
+            $this->line("  Entry: \${$result['entry_price']}");
+            $this->line("  SL: \${$result['sl_price']}");
+            $this->line("  TP: \${$result['tp_price']}");
+            $this->line("  R:R: {$result['rr_ratio']}");
+            $this->line("  Confidence: {$result['confidence']}%");
+
+            return Command::SUCCESS;
+        }
+
+        $this->warn('⚠️ Signal skipped: ' . ($result['reason'] ?? 'unknown'));
+        return Command::SUCCESS;
+    }
+}

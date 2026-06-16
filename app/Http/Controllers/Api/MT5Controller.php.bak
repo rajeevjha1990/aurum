@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+class MT5Controller extends Controller
+{
+    /**
+     * Verify HMAC signature from EA
+     */
+    private function verifyHmac(Request $request): bool
+    {
+        $secret = env('AURUM_MT5_HMAC_SECRET');
+        $providedSignature = $request->header('X-Aurum-Signature') ?? $request->input('signature');
+        
+        if (!$providedSignature || !$secret) {
+            return false;
+        }
+        
+        // Reconstruct payload for signature check
+        $payload = $request->input('symbol', '') 
+                 . '|' . $request->input('bid', '') 
+                 . '|' . $request->input('ask', '')
+                 . '|' . $request->input('timestamp', '');
+        
+        $expectedSignature = hash_hmac('sha256', $payload, $secret);
+        
+        return hash_equals($expectedSignature, $providedSignature);
+    }
+
+    /**
+     * Simple secret check (alternative for simple requests)
+     */
+    private function verifySecret(Request $request): bool
+    {
+        $providedSecret = $request->input('secret') ?? $request->header('X-Aurum-Secret');
+        return $providedSecret === env('AURUM_MT5_HMAC_SECRET');
+    }
+
+    /**
+     * POST /api/mt5/tick
+     * Receive bid/ask from EA
+     */
+    public function receiveTick(Request $request)
+    {
+        if (!$this->verifySecret($request)) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $validated = $request->validate([
+            'symbol' => 'required|string|max:20',
+            'bid' => 'required|numeric',
+            'ask' => 'required|numeric',
+            'timestamp' => 'required',
+        ]);
+
+        $spreadPips = round(($validated['ask'] - $validated['bid']) * 100, 2);
+
+        DB::table('aurum_mt5_ticks')->insert([
+            'symbol' => $validated['symbol'],
+            'bid' => $validated['bid'],
+            'ask' => $validated['ask'],
+            'spread_pips' => $spreadPips,
+            'tick_time' => is_numeric($validated['timestamp']) 
+                ? date('Y-m-d H:i:s', (int)$validated['timestamp']) 
+                : $validated['timestamp'],
+            'received_at' => now(),
+        ]);
+
+        // Keep only last 1000 ticks (auto cleanup)
+        $count = DB::table('aurum_mt5_ticks')->count();
+        if ($count > 1000) {
+            $cutoff = DB::table('aurum_mt5_ticks')
+                ->orderBy('id', 'desc')
+                ->skip(1000)
+                ->take(1)
+                ->value('id');
+            if ($cutoff) {
+                DB::table('aurum_mt5_ticks')->where('id', '<', $cutoff)->delete();
+            }
+        }
+
+        return response()->json([
+            'status' => 'received',
+            'symbol' => $validated['symbol'],
+            'bid' => $validated['bid'],
+            'ask' => $validated['ask'],
+        ]);
+    }
+
+    /**
+     * GET /api/mt5/orders/pending
+     * EA polls for pending orders
+     */
+    public function getPendingOrders(Request $request)
+    {
+        if (!$this->verifySecret($request)) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $pendingOrders = DB::table('aurum_mt5_orders_queue')
+            ->where('status', 'pending')
+            ->orderBy('id', 'asc')
+            ->limit(10)
+            ->get();
+
+        // Mark as sent
+        if ($pendingOrders->count() > 0) {
+            DB::table('aurum_mt5_orders_queue')
+                ->whereIn('id', $pendingOrders->pluck('id'))
+                ->update([
+                    'status' => 'sent',
+                    'sent_at' => now(),
+                ]);
+        }
+
+        return response()->json([
+            'count' => $pendingOrders->count(),
+            'orders' => $pendingOrders->map(function ($order) {
+                return [
+                    'uuid' => $order->order_uuid,
+                    'action' => $order->action,
+                    'symbol' => $order->symbol,
+                    'lot' => $order->lot_size,
+                    'sl' => $order->sl_price,
+                    'tp' => $order->tp_price,
+                    'ticket' => $order->mt5_ticket,
+                    'magic' => $order->magic_number,
+                    'comment' => $order->comment,
+                ];
+            }),
+        ]);
+    }
+
+    /**
+     * POST /api/mt5/order-result
+     * EA reports execution result
+     */
+    public function orderResult(Request $request)
+    {
+        if (!$this->verifySecret($request)) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $validated = $request->validate([
+            'uuid' => 'required|string',
+            'status' => 'required|in:success,failed',
+            'ticket' => 'nullable|integer',
+            'price' => 'nullable|numeric',
+            'error' => 'nullable|string',
+        ]);
+
+        DB::table('aurum_mt5_orders_queue')
+            ->where('order_uuid', $validated['uuid'])
+            ->update([
+                'status' => $validated['status'],
+                'result_ticket' => $validated['ticket'] ?? null,
+                'result_price' => $validated['price'] ?? null,
+                'error_message' => $validated['error'] ?? null,
+                'executed_at' => now(),
+            ]);
+
+        return response()->json(['status' => 'recorded']);
+    }
+
+    /**
+     * POST /api/mt5/account-info
+     * EA reports account state
+     */
+    public function accountInfo(Request $request)
+    {
+        if (!$this->verifySecret($request)) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $validated = $request->validate([
+            'login' => 'required|integer',
+            'balance' => 'required|numeric',
+            'equity' => 'required|numeric',
+            'margin' => 'required|numeric',
+            'free_margin' => 'required|numeric',
+            'floating_pnl' => 'nullable|numeric',
+            'open_positions' => 'nullable|integer',
+            'broker' => 'nullable|string',
+            'server' => 'nullable|string',
+            'currency' => 'nullable|string',
+        ]);
+
+        DB::table('aurum_mt5_account_state')->insert([
+            'account_login' => $validated['login'],
+            'broker' => $validated['broker'] ?? 'Exness',
+            'server' => $validated['server'] ?? null,
+            'currency' => $validated['currency'] ?? 'USD',
+            'balance' => $validated['balance'],
+            'equity' => $validated['equity'],
+            'margin' => $validated['margin'],
+            'free_margin' => $validated['free_margin'],
+            'floating_pnl' => $validated['floating_pnl'] ?? 0,
+            'open_positions_count' => $validated['open_positions'] ?? 0,
+            'reported_at' => now(),
+        ]);
+
+        return response()->json(['status' => 'recorded']);
+    }
+
+    /**
+     * POST /api/mt5/heartbeat
+     * EA heartbeat (alive check)
+     */
+    public function heartbeat(Request $request)
+    {
+        if (!$this->verifySecret($request)) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        DB::table('aurum_mt5_heartbeats')->insert([
+            'ea_version' => $request->input('version', '1.0'),
+            'symbol' => $request->input('symbol', 'XAUUSDc'),
+            'ping_ms' => $request->input('ping_ms'),
+            'heartbeat_at' => now(),
+        ]);
+
+        // Cleanup old heartbeats (keep last 100)
+        $count = DB::table('aurum_mt5_heartbeats')->count();
+        if ($count > 100) {
+            $cutoff = DB::table('aurum_mt5_heartbeats')
+                ->orderBy('id', 'desc')
+                ->skip(100)
+                ->take(1)
+                ->value('id');
+            if ($cutoff) {
+                DB::table('aurum_mt5_heartbeats')->where('id', '<', $cutoff)->delete();
+            }
+        }
+
+        return response()->json([
+            'status' => 'alive',
+            'server_time' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * GET /api/mt5/status
+     * Check current MT5 connection status
+     */
+    public function status(Request $request)
+    {
+        $lastTick = DB::table('aurum_mt5_ticks')->latest('id')->first();
+        $lastHeartbeat = DB::table('aurum_mt5_heartbeats')->latest('id')->first();
+        $lastAccount = DB::table('aurum_mt5_account_state')->latest('id')->first();
+        $pendingOrders = DB::table('aurum_mt5_orders_queue')->where('status', 'pending')->count();
+
+        return response()->json([
+            'last_tick' => $lastTick,
+            'last_heartbeat' => $lastHeartbeat,
+            'last_account' => $lastAccount,
+            'pending_orders' => $pendingOrders,
+            'server_time' => now()->toIso8601String(),
+        ]);
+    }
+}

@@ -1,0 +1,314 @@
+<?php
+
+namespace App\Services\Trading;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Exception;
+
+class PoolManager
+{
+    private WalletService $walletService;
+    
+    public function __construct(WalletService $walletService = null)
+    {
+        $this->walletService = $walletService ?? new WalletService();
+    }
+    
+    /**
+     * Create new family pool
+     */
+    public function createPool(int $ownerUserId, string $name, string $type = 'family', int $maxUsers = 5): array
+    {
+        $owner = DB::table('aurum_users')->find($ownerUserId);
+        if (!$owner) {
+            return ['error' => 'Owner user not found'];
+        }
+        
+        DB::beginTransaction();
+        try {
+            $poolId = DB::table('aurum_pools')->insertGetId([
+                'name' => $name,
+                'owner_user_id' => $ownerUserId,
+                'type' => $type,
+                'status' => 'active',
+                'max_users' => $maxUsers,
+                'current_users' => 1, // Owner counts
+                'total_balance_usc' => 0,
+                'available_balance_usc' => 0,
+                'locked_balance_usc' => 0,
+                'hwm_balance_usc' => 0,
+                'current_drawdown_pct' => 0,
+                'config' => json_encode([
+                    'min_contribution_usc' => 100000, // 1000 USDT min
+                    'max_contribution_usc' => 100000000, // 1M USDT max
+                ]),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            
+            // Add owner as first member
+            DB::table('aurum_pool_members')->insert([
+                'pool_id' => $poolId,
+                'aurum_user_id' => $ownerUserId,
+                'deposit_usc' => 0,
+                'current_balance_usc' => 0,
+                'total_pnl_usc' => 0,
+                'share_percent' => 0,
+                'role' => 'owner',
+                'status' => 'active',
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            
+            DB::commit();
+            
+            return [
+                'success' => true,
+                'pool_id' => $poolId,
+                'name' => $name,
+                'owner' => $owner->name,
+            ];
+        } catch (Exception $e) {
+            DB::rollBack();
+            return ['error' => $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Add member to pool
+     */
+    public function addMember(int $poolId, int $userId, int $depositUsc = 0): array
+    {
+        $pool = DB::table('aurum_pools')->find($poolId);
+        if (!$pool) return ['error' => 'Pool not found'];
+        if ($pool->status !== 'active') return ['error' => 'Pool not active'];
+        
+        if ($pool->current_users >= $pool->max_users) {
+            return ['error' => 'Pool is full (max ' . $pool->max_users . ')'];
+        }
+        
+        $user = DB::table('aurum_users')->find($userId);
+        if (!$user) return ['error' => 'User not found'];
+        
+        // Check already member
+        $exists = DB::table('aurum_pool_members')
+            ->where('pool_id', $poolId)
+            ->where('aurum_user_id', $userId)
+            ->exists();
+        if ($exists) return ['error' => 'User already member'];
+        
+        DB::beginTransaction();
+        try {
+            // Check user has sufficient balance if deposit > 0
+            if ($depositUsc > 0) {
+                $balance = $this->walletService->getBalance($userId);
+                if ($balance['balance_usc'] < $depositUsc) {
+                    DB::rollBack();
+                    return ['error' => 'Insufficient wallet balance · need ' . ($depositUsc/100) . ' USDT'];
+                }
+                
+                // Debit user wallet
+                $debitResult = $this->walletService->debit(
+                    $userId,
+                    $depositUsc,
+                    'adjustment',
+                    "Pool deposit · {$pool->name}",
+                    ['pool_id' => $poolId, 'action' => 'pool_join_deposit']
+                );
+                
+                if (isset($debitResult['error'])) {
+                    DB::rollBack();
+                    return ['error' => 'Wallet debit failed: ' . $debitResult['error']];
+                }
+            }
+            
+            // Add as member
+            DB::table('aurum_pool_members')->insert([
+                'pool_id' => $poolId,
+                'aurum_user_id' => $userId,
+                'deposit_usc' => $depositUsc,
+                'current_balance_usc' => $depositUsc,
+                'total_pnl_usc' => 0,
+                'share_percent' => 0,
+                'role' => 'member',
+                'status' => 'active',
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            
+            // Update pool
+            DB::table('aurum_pools')->where('id', $poolId)->update([
+                'current_users' => DB::raw('current_users + 1'),
+                'total_balance_usc' => DB::raw('total_balance_usc + ' . $depositUsc),
+                'available_balance_usc' => DB::raw('available_balance_usc + ' . $depositUsc),
+                'updated_at' => now(),
+            ]);
+            
+            // Recalculate shares
+            $this->recalculateShares($poolId);
+            
+            DB::commit();
+            
+            return [
+                'success' => true,
+                'pool_id' => $poolId,
+                'user' => $user->name,
+                'deposit_usc' => $depositUsc,
+                'deposit_usdt' => round($depositUsc / 100, 2),
+            ];
+        } catch (Exception $e) {
+            DB::rollBack();
+            return ['error' => $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Remove member from pool (return their balance)
+     */
+    public function removeMember(int $poolId, int $userId): array
+    {
+        DB::beginTransaction();
+        try {
+            $member = DB::table('aurum_pool_members')
+                ->where('pool_id', $poolId)
+                ->where('aurum_user_id', $userId)
+                ->where('status', 'active')
+                ->first();
+            
+            if (!$member) {
+                DB::rollBack();
+                return ['error' => 'Member not found or already left'];
+            }
+            
+            if ($member->role === 'owner') {
+                DB::rollBack();
+                return ['error' => 'Cannot remove owner · close pool instead'];
+            }
+            
+            $returnAmount = (int)$member->current_balance_usc;
+            
+            // Credit back to user wallet
+            if ($returnAmount > 0) {
+                $creditResult = $this->walletService->credit(
+                    $userId,
+                    $returnAmount,
+                    'adjustment',
+                    "Pool exit refund",
+                    ['pool_id' => $poolId, 'action' => 'pool_exit_refund']
+                );
+                
+                if (isset($creditResult['error'])) {
+                    DB::rollBack();
+                    return ['error' => 'Refund failed: ' . $creditResult['error']];
+                }
+            }
+            
+            // Mark member as left
+            DB::table('aurum_pool_members')
+                ->where('id', $member->id)
+                ->update([
+                    'status' => 'left',
+                    'left_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            
+            // Update pool
+            DB::table('aurum_pools')->where('id', $poolId)->update([
+                'current_users' => DB::raw('current_users - 1'),
+                'total_balance_usc' => DB::raw('total_balance_usc - ' . $returnAmount),
+                'available_balance_usc' => DB::raw('available_balance_usc - ' . $returnAmount),
+                'updated_at' => now(),
+            ]);
+            
+            $this->recalculateShares($poolId);
+            
+            DB::commit();
+            
+            return [
+                'success' => true,
+                'returned_usc' => $returnAmount,
+                'returned_usdt' => round($returnAmount / 100, 2),
+            ];
+        } catch (Exception $e) {
+            DB::rollBack();
+            return ['error' => $e->getMessage()];
+        }
+    }
+    
+    /**
+     * Recalculate member shares based on current_balance
+     */
+    public function recalculateShares(int $poolId): void
+    {
+        $members = DB::table('aurum_pool_members')
+            ->where('pool_id', $poolId)
+            ->where('status', 'active')
+            ->get();
+        
+        $totalBalance = $members->sum('current_balance_usc');
+        
+        foreach ($members as $member) {
+            $share = $totalBalance > 0 
+                ? round(($member->current_balance_usc / $totalBalance) * 100, 2)
+                : 0;
+            
+            DB::table('aurum_pool_members')
+                ->where('id', $member->id)
+                ->update([
+                    'share_percent' => $share,
+                    'updated_at' => now(),
+                ]);
+        }
+    }
+    
+    /**
+     * Get pool details with members
+     */
+    public function getPoolDetails(int $poolId): ?array
+    {
+        $pool = DB::table('aurum_pools')->find($poolId);
+        if (!$pool) return null;
+        
+        $owner = DB::table('aurum_users')->find($pool->owner_user_id);
+        
+        $members = DB::table('aurum_pool_members')
+            ->leftJoin('aurum_users', 'aurum_pool_members.aurum_user_id', '=', 'aurum_users.id')
+            ->where('aurum_pool_members.pool_id', $poolId)
+            ->where('aurum_pool_members.status', 'active')
+            ->select(
+                'aurum_pool_members.*',
+                'aurum_users.name as user_name',
+                'aurum_users.email as user_email'
+            )
+            ->orderBy('aurum_pool_members.role', 'desc')
+            ->orderBy('aurum_pool_members.joined_at')
+            ->get();
+        
+        return [
+            'pool' => $pool,
+            'owner_name' => $owner ? $owner->name : 'Unknown',
+            'members' => $members,
+            'total_members' => $members->count(),
+            'total_balance_usdt' => round($pool->total_balance_usc / 100, 2),
+        ];
+    }
+    
+    /**
+     * List all pools
+     */
+    public function listPools(): array
+    {
+        return DB::table('aurum_pools')
+            ->leftJoin('aurum_users', 'aurum_pools.owner_user_id', '=', 'aurum_users.id')
+            ->select(
+                'aurum_pools.*',
+                'aurum_users.name as owner_name'
+            )
+            ->orderBy('aurum_pools.id', 'desc')
+            ->get()
+            ->toArray();
+    }
+}
